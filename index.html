@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Digit Recognition</title>
+    <style>
+        body {
+            text-align: center;
+            background: #0a0a0a;
+            color: #00ffcc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .wrapper { margin-top: 20px; }
+
+        h1 { letter-spacing: 3px; text-shadow: 0 0 10px #00ffcc; }
+
+        canvas {
+            background: #000;
+            border: 3px solid #00ffcc;
+            border-radius: 8px;
+            cursor: crosshair;
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.2);
+            touch-action: none; /* Prevents scrolling while drawing on mobile */
+        }
+
+        .controls { margin-top: 20px; }
+
+        button {
+            background: transparent;
+            border: 2px solid #00ffcc;
+            color: #00ffcc;
+            padding: 12px 30px;
+            margin: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+            border-radius: 5px;
+        }
+
+        button:hover {
+            background: #00ffcc;
+            color: #121212;
+            box-shadow: 0 0 15px #00ffcc;
+        }
+
+        #res-container {
+            margin-top: 30px;
+            padding: 20px;
+            background: rgba(0, 255, 204, 0.05);
+            display: inline-block;
+            border-radius: 10px;
+        }
+
+        #digit { font-size: 48px; display: block; margin-bottom: 5px; }
+        #conf { font-size: 18px; color: #888; }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <h1>NEURAL DIGIT SCANNER</h1>
+
+    <canvas id="canvas" width="300" height="300"></canvas>
+
+    <div class="controls">
+        <button onclick="clearAll()">CLEAR</button>
+        <button onclick="sendToAI()">PREDICT</button>
+    </div>
+
+    <div id="res-container">
+        <span id="digit">?</span>
+        <span id="conf">Confidence: 0%</span>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    
+    // Initialize canvas with black background for consistency
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    let drawing = false;
+
+    // Line settings (Thicker lines work better for MNIST models)
+    ctx.lineWidth = 20; 
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "white";
+
+    // Helper to get coordinates
+    function getCoords(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+            x: (e.clientX || e.touches[0].clientX) - rect.left,
+            y: (e.clientY || e.touches[0].clientY) - rect.top
+        };
+    }
+
+    function startDrawing(e) {
+        drawing = true;
+        ctx.beginPath();
+        const {x, y} = getCoords(e);
+        ctx.moveTo(x, y);
+    }
+
+    function draw(e) {
+        if (!drawing) return;
+        e.preventDefault();
+        const {x, y} = getCoords(e);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+    }
+
+    function stopDrawing() {
+        drawing = false;
+    }
+
+    // Desktop Events
+    canvas.addEventListener("mousedown", startDrawing);
+    canvas.addEventListener("mousemove", draw);
+    window.addEventListener("mouseup", stopDrawing);
+
+    // Mobile/Touch Events
+    canvas.addEventListener("touchstart", startDrawing);
+    canvas.addEventListener("touchmove", draw);
+    canvas.addEventListener("touchend", stopDrawing);
+
+    function clearAll() {
+        ctx.fillStyle = "black";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        document.getElementById("digit").innerText = "?";
+        document.getElementById("conf").innerText = "Confidence: 0%";
+    }
+
+    async function sendToAI() {
+        const predictBtn = document.querySelector('button[onclick="sendToAI()"]');
+        predictBtn.innerText = "SCANNING...";
+        
+        const img = canvas.toDataURL("image/png");
+
+        try {
+            const res = await fetch("/predict", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({image: img})
+            });
+
+            const data = await res.json();
+
+            if (data.error) {
+                console.error(data.error);
+            } else {
+                document.getElementById("digit").innerText = data.digit;
+                document.getElementById("conf").innerText = `Confidence: ${data.confidence}%`;
+            }
+        } catch (err) {
+            console.error("Server connection failed", err);
+        } finally {
+            predictBtn.innerText = "PREDICT";
+        }
+    }
+</script>
+
+</body>
+</html>
